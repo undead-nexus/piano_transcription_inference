@@ -28,11 +28,13 @@ class PianoTranscription(object):
             checkpoint_path='{}/piano_transcription_inference_data/note_F1=0.9677_pedal_F1=0.9186.pth'.format(str(Path.home()))
         print('Checkpoint path: {}'.format(checkpoint_path))
 
-        if not os.path.exists(checkpoint_path) or os.path.getsize(checkpoint_path) < 1.6e8:
-            create_folder(os.path.dirname(checkpoint_path))
-            print('Total size: ~165 MB')
-            zenodo_path = 'https://zenodo.org/record/4034264/files/CRNN_note_F1%3D0.9677_pedal_F1%3D0.9186.pth?download=1'
-            os.system('wget -O "{}" "{}"'.format(checkpoint_path, zenodo_path))
+        # undead-nexus: no automatic download through the shell. Fetch the
+        # checkpoint once by hand from https://zenodo.org/record/4034264 and
+        # check its md5 (22b961b77c1878239fec963362097045) before using it.
+        if not os.path.exists(checkpoint_path):
+            raise FileNotFoundError(
+                'Checkpoint not found: {}. Download it from '
+                'https://zenodo.org/record/4034264 and verify its md5.'.format(checkpoint_path))
 
         print('Using {} for inference.'.format(device))
 
@@ -45,12 +47,14 @@ class PianoTranscription(object):
         self.pedal_offset_threshold = 0.2
 
         # Build model
-        Model = eval(model_type)
+        # undead-nexus: a fixed lookup instead of eval().
+        Model = {'Note_pedal': Note_pedal}[model_type]
         self.model = Model(frames_per_second=self.frames_per_second, 
             classes_num=self.classes_num)
 
         # Load model
-        checkpoint = torch.load(checkpoint_path, map_location=device)
+        # undead-nexus: tensors only, so a tampered file can't run code.
+        checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
         self.model.load_state_dict(checkpoint['model'], strict=False)
 
         # Parallel
